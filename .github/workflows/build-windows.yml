@@ -32,6 +32,15 @@ jobs:
           repository: gildor2/BuildTools
           path: BuildTools
 
+      - name: Preserve SDK paths for legacy BuildTools
+        shell: pwsh
+        run: |
+          $file = "BuildTools/bin/vc32tools"
+          $source = [System.IO.File]::ReadAllText($file)
+          if (-not $source.Contains("export INCLUDE LIB")) { throw "Unexpected vc32tools layout" }
+          $source = $source.Replace("export INCLUDE LIB", 'INCLUDE="$INCLUDE;$UEVIEWER_SDK_INCLUDE"; LIB="$LIB;$UEVIEWER_SDK_LIB"; export INCLUDE LIB')
+          [System.IO.File]::WriteAllText($file, $source, [System.Text.UTF8Encoding]::new($false))
+
       - name: Build Windows x64
         shell: cmd
         run: |
@@ -45,6 +54,8 @@ jobs:
           if errorlevel 1 exit /b 1
           if not defined WindowsSdkDir exit /b 1
           if not defined INCLUDE exit /b 1
+          set "UEVIEWER_SDK_INCLUDE=%INCLUDE%"
+          set "UEVIEWER_SDK_LIB=%LIB%"
           bash build.sh --64
 
       - name: Collect executable and runtime DLLs
