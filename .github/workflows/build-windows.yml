@@ -1,0 +1,64 @@
+name: Build UE Viewer (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '**/*.cpp'
+      - '**/*.c'
+      - '**/*.h'
+      - '**/*.project'
+      - 'build.sh'
+      - 'Tools/**'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout UE Viewer
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout upstream build utilities
+        uses: actions/checkout@v4
+        with:
+          repository: gildor2/BuildTools
+          path: BuildTools
+
+      - name: Build Windows x64
+        shell: cmd
+        run: |
+          set "PATH=%CD%\BuildTools\bin;%PATH%"
+          where bash
+          where perl
+          where vc32tools
+          bash build.sh --64
+
+      - name: Collect executable and runtime DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = Get-ChildItem -Path . -Recurse -File -Filter 'umodel_64.exe' |
+            Where-Object { $_.FullName -notmatch '[\\/]BuildTools[\\/]' } |
+            Select-Object -First 1
+          if (-not $exe) { throw 'umodel_64.exe was not produced' }
+          Copy-Item $exe.FullName dist/
+          Get-ChildItem -Path libs/SDL2 -Recurse -File -Filter 'SDL2.dll' |
+            Where-Object { $_.FullName -match '[\\/]x64[\\/]' } |
+            ForEach-Object { Copy-Item $_.FullName dist/ -Force }
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: UEViewer-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
